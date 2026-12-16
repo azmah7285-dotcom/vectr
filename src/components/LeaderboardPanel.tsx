@@ -16,6 +16,7 @@ import { PlayerEmblemIcon } from './PlayerEmblemIcon';
 interface LeaderboardPanelProps {
   signedInUid: string | null;
   authLoading: boolean;
+  authError: string | null;
   entries: LeaderboardEntry[];
   history: MatchHistoryRecord[];
   loading: boolean;
@@ -26,6 +27,7 @@ interface LeaderboardPanelProps {
 export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
   signedInUid,
   authLoading,
+  authError,
   entries,
   history,
   loading,
@@ -42,12 +44,17 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
         </div>
         <div className="space-y-1.5 max-w-md mx-auto">
           <h3 className="font-display font-extrabold text-xl text-white">
-            Global Rankings & Cloud Save
+            Global Rankings & Anonymous Cloud Save
           </h3>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Sign in with Google to sync your coins, unlocked weapon finishes, custom crosshair, match history, and compete on the live VECTR global leaderboard across devices.
+            Continue with an instant anonymous guest session to save your coins, unlocked weapon skins, custom crosshair, match history, and compete on the live VECTR global leaderboard — no email or password required.
           </p>
         </div>
+        {authError && (
+          <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-lg px-3 py-2 max-w-md mx-auto leading-relaxed">
+            {authError}
+          </p>
+        )}
         <button
           type="button"
           disabled={authLoading}
@@ -55,7 +62,7 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
           className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 text-slate-950 font-display font-extrabold text-xs tracking-wide transition-colors cursor-pointer"
         >
           <LogIn className="w-4 h-4" />
-          <span>{authLoading ? 'Signing In...' : 'Sign In with Google'}</span>
+          <span>{authLoading ? 'Connecting...' : 'Continue Anonymously'}</span>
         </button>
       </div>
     );

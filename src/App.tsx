@@ -35,7 +35,7 @@ import {
 import { MAP_CATALOG, WEAPON_ORDER, WEAPONS } from './data/weapons';
 import { soundEngine } from './engine/audio';
 import { GameEngine } from './engine/GameEngine';
-import { auth, signInWithGoogle, signOutUser } from './firebase';
+import { auth, signInAsGuest, signOutUser } from './firebase';
 import {
   fetchGlobalLeaderboard,
   fetchRecentMatchHistory,
@@ -212,13 +212,14 @@ export default function App() {
     autoFullscreen: false,
   });
 
-  // Firebase Auth, Cloud Profile & Global Leaderboard State
+  // Firebase Auth (Anonymous Guest), Cloud Profile & Global Leaderboard State
   const [authUser, setAuthUser] = useState<{
     uid: string;
     displayName: string;
-    photoURL: string | null;
+    isAnonymous: boolean;
   } | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
   const [matchHistory, setMatchHistory] = useState<MatchHistoryRecord[]>([]);
@@ -227,6 +228,8 @@ export default function App() {
   const cloudReadyRef = useRef(false);
   const lastCloudHashRef = useRef('');
   const prevPhaseRef = useRef<HudState['phase']>('lobby');
+  const autoAnonAttemptedRef = useRef(false);
+  const manualSignOutRef = useRef(false);
 
   // Real-Time WebSocket Multiplayer State
   const mpClientRef = useRef<MultiplayerClient | null>(null);
@@ -291,7 +294,7 @@ export default function App() {
     }
   }, []);
 
-  // Firebase Auth listener & cloud profile sync
+  // Firebase Anonymous Auth listener & cloud profile sync
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (!user) {
@@ -300,13 +303,48 @@ export default function App() {
         cloudReadyRef.current = false;
         lastCloudHashRef.current = '';
         setMatchHistory([]);
+
+        if (!autoAnonAttemptedRef.current && !manualSignOutRef.current) {
+          autoAnonAttemptedRef.current = true;
+          setAuthLoading(true);
+          void signInAsGuest()
+            .then(() => {
+              setAuthError(null);
+            })
+            .catch((err) => {
+              const code =
+                typeof err === 'object' && err !== null && 'code' in err
+                  ? String((err as { code?: unknown }).code)
+                  : '';
+              if (
+                code === 'auth/admin-restricted-operation' ||
+                code === 'auth/operation-not-allowed'
+              ) {
+                setAuthError(
+                  'Enable Anonymous sign-in in Firebase Console (Authentication → Sign-in method) to activate anonymous cloud saves.'
+                );
+              } else {
+                console.error('Anonymous sign-in failed:', err);
+              }
+            })
+            .finally(() => {
+              setAuthLoading(false);
+            });
+        }
         return;
       }
 
+      const fallbackName =
+        user.displayName ||
+        (customizationRef.current.callsign && customizationRef.current.callsign !== 'You'
+          ? customizationRef.current.callsign
+          : `Guest-${user.uid.slice(0, 4).toUpperCase()}`);
+
+      setAuthError(null);
       setAuthUser({
         uid: user.uid,
-        displayName: user.displayName || 'Player',
-        photoURL: user.photoURL,
+        displayName: fallbackName,
+        isAnonymous: user.isAnonymous,
       });
 
       void (async () => {
@@ -444,17 +482,34 @@ export default function App() {
   ]);
 
   const handleSignIn = useCallback(async () => {
+    manualSignOutRef.current = false;
     setAuthLoading(true);
+    setAuthError(null);
     try {
-      await signInWithGoogle();
+      await signInAsGuest();
     } catch (err) {
-      console.error('Google Sign-In canceled or failed:', err);
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (
+        code === 'auth/admin-restricted-operation' ||
+        code === 'auth/operation-not-allowed'
+      ) {
+        setAuthError(
+          'Enable Anonymous sign-in in Firebase Console (Authentication → Sign-in method) to activate anonymous cloud saves.'
+        );
+      } else {
+        setAuthError('Anonymous sign-in failed. Please try again.');
+        console.error('Anonymous sign-in failed:', err);
+      }
     } finally {
       setAuthLoading(false);
     }
   }, []);
 
   const handleSignOut = useCallback(async () => {
+    manualSignOutRef.current = true;
     try {
       await signOutUser();
     } catch (err) {
@@ -1033,6 +1088,7 @@ export default function App() {
         isFullscreen={isFullscreen}
         authUser={authUser}
         authLoading={authLoading}
+        authError={authError}
         cloudSyncing={cloudSyncing}
         mpStatus={mpStatus}
         mpClientId={mpClientId}

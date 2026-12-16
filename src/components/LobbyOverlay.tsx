@@ -87,8 +87,9 @@ interface LobbyOverlayProps {
   selectedLoadout: LoadoutSelection;
   settings: PlayerSettings;
   isFullscreen: boolean;
-  authUser: { uid: string; displayName: string; photoURL: string | null } | null;
+  authUser: { uid: string; displayName: string; isAnonymous: boolean } | null;
   authLoading: boolean;
+  authError: string | null;
   cloudSyncing: boolean;
   mpStatus: ConnectionStatus;
   mpClientId: string | null;
@@ -177,6 +178,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
   isFullscreen,
   authUser,
   authLoading,
+  authError,
   cloudSyncing,
   mpStatus,
   mpClientId,
@@ -1240,7 +1242,12 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               {authUser ? (
                 <div className="ml-2 flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-400/30 text-[11px] font-semibold text-emerald-300">
                   <Cloud className="w-3.5 h-3.5" />
-                  <span className="max-w-[110px] truncate">{authUser.displayName}</span>
+                  <span className="max-w-[130px] truncate">
+                    {customization.callsign && customization.callsign !== 'You'
+                      ? customization.callsign
+                      : authUser.displayName}
+                  </span>
+                  <span className="text-slate-400 font-normal">· Guest</span>
                   {cloudSyncing && <span className="text-slate-400">· Saving</span>}
                   <button
                     type="button"
@@ -1259,10 +1266,15 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
                   className="ml-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/15 text-[11px] font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <LogIn className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>{authLoading ? 'Signing in...' : 'Google Cloud Save'}</span>
+                  <span>{authLoading ? 'Connecting...' : 'Anonymous Login'}</span>
                 </button>
               )}
             </div>
+            {authError && !authUser && (
+              <p className="text-[11px] text-amber-300 mt-1.5 max-w-xl leading-snug">
+                {authError}
+              </p>
+            )}
             <p className="text-sm text-slate-400 mt-1">
               Online 3D arena FPS · {GAME_MODES.length} modes · 27 weapons · {MAP_CATALOG.length} arenas
             </p>
@@ -1411,6 +1423,7 @@ export const LobbyOverlay: React.FC<LobbyOverlayProps> = ({
               <LeaderboardPanel
                 signedInUid={authUser?.uid ?? null}
                 authLoading={authLoading}
+                authError={authError}
                 entries={leaderboardEntries}
                 history={matchHistory}
                 loading={leaderboardLoading}

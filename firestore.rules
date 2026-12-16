@@ -4,6 +4,14 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // =========================================================================
+    // Default Deny Safety Net
+    // =========================================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
     // Helper Functions
     // =========================================================================
 
@@ -11,16 +19,8 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
-    }
-
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
-    }
-
-    function isVerifiedOwner(userId) {
-      return isVerifiedUser() && request.auth.uid == userId;
     }
 
     function isValidId(id) {
@@ -76,6 +76,7 @@ service cloud.firestore {
         && isValidBoundedInt(data.coins, 0, 10000000)
         && data.unlockedSkins is list
         && data.unlockedSkins.size() <= 80
+        && (data.unlockedSkins.size() == 0 || data.unlockedSkins[0] is string)
         && data.equippedSkins is map
         && data.equippedSkins.keys().size() <= 20
         && data.customization is map
@@ -174,23 +175,23 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // User Profiles & Match History
+    // User Profiles & Match History (Supports Anonymous Firebase Auth)
     // =========================================================================
 
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
-      allow create: if isValidId(userId)
-        && isVerifiedOwner(userId)
+      allow create: if isOwner(userId)
+        && isValidId(userId)
         && isValidUserProfileFields(request.resource.data, userId)
         && request.resource.data.createdAt == request.time;
-      allow update: if isValidId(userId)
-        && isVerifiedOwner(userId)
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfileFields(request.resource.data, userId)
         && resource.data.uid == userId
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.role == resource.data.role
         && request.resource.data.createdAt == resource.data.createdAt
-        && isValidUserProfileFields(request.resource.data, userId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'displayName',
           'callsign',
@@ -205,24 +206,24 @@ service cloud.firestore {
           'bestStreak',
           'updatedAt'
         ]);
-      allow delete: if isValidId(userId) && isOwner(userId);
+      allow delete: if isOwner(userId) && isValidId(userId);
 
       match /matches/{matchId} {
-        allow get: if isValidId(userId)
-          && isValidId(matchId)
-          && isOwner(userId);
-        allow list: if isValidId(userId)
-          && isOwner(userId)
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(matchId);
+        allow list: if isOwner(userId)
+          && isValidId(userId)
           && resource.data.uid == request.auth.uid;
-        allow create: if isValidId(userId)
+        allow create: if isOwner(userId)
+          && isValidId(userId)
           && isValidId(matchId)
-          && isVerifiedOwner(userId)
-          && exists(/databases/$(database)/documents/users/$(userId))
-          && isValidMatchRecord(request.resource.data, userId);
+          && isValidMatchRecord(request.resource.data, userId)
+          && exists(/databases/$(database)/documents/users/$(userId));
         allow update: if false;
-        allow delete: if isValidId(userId)
-          && isValidId(matchId)
-          && isOwner(userId);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(matchId);
       }
     }
 
@@ -231,21 +232,20 @@ service cloud.firestore {
     // =========================================================================
 
     match /leaderboard/{userId} {
-      allow get: if isValidId(userId)
-        && isSignedIn()
+      allow get: if isSignedIn()
+        && isValidId(userId)
         && resource.data.isPublic == true;
       allow list: if isSignedIn()
         && resource.data.isPublic == true;
-      allow create: if isValidId(userId)
-        && isVerifiedOwner(userId)
-        && exists(/databases/$(database)/documents/users/$(userId))
-        && isValidLeaderboardEntry(request.resource.data, userId);
-      allow update: if isValidId(userId)
-        && isVerifiedOwner(userId)
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidLeaderboardEntry(request.resource.data, userId)
+        && exists(/databases/$(database)/documents/users/$(userId));
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidLeaderboardEntry(request.resource.data, userId)
         && resource.data.uid == userId
         && request.resource.data.uid == resource.data.uid
-        && exists(/databases/$(database)/documents/users/$(userId))
-        && isValidLeaderboardEntry(request.resource.data, userId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'callsign',
           'emblemId',
@@ -258,16 +258,9 @@ service cloud.firestore {
           'bestStreak',
           'rating',
           'updatedAt'
-        ]);
-      allow delete: if isValidId(userId) && isOwner(userId);
-    }
-
-    // =========================================================================
-    // Default Deny Fallback
-    // =========================================================================
-
-    match /{document=**} {
-      allow read, write: if false;
+        ])
+        && exists(/databases/$(database)/documents/users/$(userId));
+      allow delete: if isOwner(userId) && isValidId(userId);
     }
   }
 }
